@@ -71,25 +71,43 @@ function Login() {
     if (error) setMessage(error.message);
   }
 
-  async function handleSignup() {
-    setLoading(true);
-    setMessage("Creating account...");
+ async function handleSignup() {
+  const cleanEmail = email.trim();
 
+  if (!cleanEmail || !password) {
+    setMessage("Please enter your email and password.");
+    return;
+  }
+
+  if (password.length < 6) {
+    setMessage("Password must be at least 6 characters.");
+    return;
+  }
+
+  setLoading(true);
+  setMessage("Creating account...");
+
+  try {
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: cleanEmail,
       password,
     });
-
-    setLoading(false);
 
     if (error) {
       setMessage(error.message);
     } else if (!data.session) {
-      setMessage("Check your email to confirm your account.");
+      setMessage("Account created! Please check your email to confirm.");
     } else {
       setMessage("Account created successfully!");
     }
+  } catch (err) {
+    setMessage(
+      err instanceof Error ? err.message : "Signup failed."
+    );
+  } finally {
+    setLoading(false);
   }
+} 
 
   return (
     <form
@@ -124,13 +142,15 @@ function Login() {
       </button>
 
       <button
-        type="button"
-        className="plain"
-        disabled={loading}
-        onClick={handleSignup}
-      >
-        Create account
-      </button>
+  type="button"
+  className="plain"
+  disabled={loading}
+  onClick={() => {
+    window.location.href = "/signup";
+  }}
+>
+  Create account
+</button>
 
       <p role="status">{message}</p>
     </form>
