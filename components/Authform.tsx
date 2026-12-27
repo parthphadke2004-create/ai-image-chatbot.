@@ -36,22 +36,68 @@ export default function AuthForm({ isSignup = false }: AuthFormProps) {
     checkSession();
   }, [router]);
 
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function handleSignup() {
+    const cleanEmail = email.trim().toLowerCase();
 
-    if (isSignup && password !== confirm) {
+    if (!cleanEmail || !password) {
+      setMessage("Please enter your email and password.");
+      return;
+    }
+
+    if (password !== confirm) {
       setMessage("Passwords do not match.");
       return;
     }
 
-    setBusy(true);
-    setMessage("");
+    if (password.length < 6) {
+      setMessage("Password must be at least 6 characters.");
+      return;
+    }
 
-    const { data, error } = isSignup
-      ? await supabase.auth.signUp({ email, password })
-      : await supabase.auth.signInWithPassword({ email, password });
+    console.log("Sending email signup request:", {
+      email: cleanEmail,
+      passwordPresent: Boolean(password),
+    });
 
-    setBusy(false);
+    const { data, error } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password,
+    });
+
+    if (error) {
+      console.error("Signup error:", error);
+      setMessage(error.message);
+      return;
+    }
+
+    console.log("Signup response:", {
+      userCreated: Boolean(data.user),
+      sessionCreated: Boolean(data.session),
+    });
+
+    if (data.session) {
+      router.replace("/");
+      router.refresh();
+      return;
+    }
+
+    setMessage(
+      "Account created! Please check your email to confirm your account, then log in."
+    );
+  }
+
+  async function handleLogin() {
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanEmail || !password) {
+      setMessage("Please enter your email and password.");
+      return;
+    }
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: cleanEmail,
+      password,
+    });
 
     if (error) {
       setMessage(error.message);
@@ -60,10 +106,39 @@ export default function AuthForm({ isSignup = false }: AuthFormProps) {
 
     if (data.session) {
       router.replace("/");
-      return;
+      router.refresh();
     }
+  }
 
-    setMessage("Check your email to confirm your account, then log in.");
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+
+    console.log("Signup mode:", isSignup);
+    console.log("Email entered:", email);
+    console.log("Password entered:", password ? "YES" : "NO");
+    console.log("Confirm password:", confirm ? "YES" : "NO");
+
+    if (busy) return;
+
+    setBusy(true);
+    setMessage("");
+
+    try {
+      if (isSignup) {
+        await handleSignup();
+      } else {
+        await handleLogin();
+      }
+    } catch (error) {
+      console.error("Authentication error:", error);
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong. Please try again."
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -72,6 +147,8 @@ export default function AuthForm({ isSignup = false }: AuthFormProps) {
 
       <input
         type="email"
+        name="email"
+        autoComplete="email"
         required
         placeholder="Email"
         value={email}
@@ -80,6 +157,8 @@ export default function AuthForm({ isSignup = false }: AuthFormProps) {
 
       <input
         type="password"
+        name="password"
+        autoComplete={isSignup ? "new-password" : "current-password"}
         required
         minLength={6}
         placeholder="Password"
@@ -90,18 +169,25 @@ export default function AuthForm({ isSignup = false }: AuthFormProps) {
       {isSignup && (
         <input
           type="password"
+          name="confirmPassword"
+          autoComplete="new-password"
           required
+          minLength={6}
           placeholder="Confirm password"
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
         />
       )}
 
-      <button disabled={busy}>
-        {busy ? "Please wait..." : isSignup ? "Sign up" : "Log in"}
+      <button type="submit" disabled={busy}>
+        {busy
+          ? "Please wait..."
+          : isSignup
+            ? "Create Account"
+            : "Log In"}
       </button>
 
-      <p role="status">{message}</p>
+      {message && <p role="status">{message}</p>}
 
       <p>
         {isSignup ? "Already have an account? " : "New user? "}
